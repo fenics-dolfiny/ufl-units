@@ -49,6 +49,15 @@ _dimensionless_geometry = (
 )
 
 
+def _topological_dimension(o) -> int:
+    """Topological dimension of the domain a geometric quantity is defined on."""
+    domain = extract_unique_domain(o)
+    if domain is None:
+        raise ValueError(f"{type(o).__name__} is not defined on a domain.")
+    # Note that topological_dimension is a property, not a method
+    return int(domain.topological_dimension)
+
+
 class UnitTransformer(MultiFunction):
     """Substitute quantities into an expression and rescale geometric quantities.
 
@@ -83,17 +92,13 @@ class UnitTransformer(MultiFunction):
         return o / self._mesh_scale
 
     def cell_volume(self, o, *ops):
-        # Note that topological_dimension is a property, not a method
-        tdim = extract_unique_domain(o).topological_dimension
-        return o * (self._mesh_scale**tdim)
+        return o * (self._mesh_scale ** _topological_dimension(o))
 
     def facet_area(self, o, *ops):
-        tdim = extract_unique_domain(o).topological_dimension
-        return o * (self._mesh_scale ** (tdim - 1))
+        return o * (self._mesh_scale ** (_topological_dimension(o) - 1))
 
     def ridge_jacobian_determinant(self, o, *ops):
-        tdim = extract_unique_domain(o).topological_dimension
-        return o * (self._mesh_scale ** (tdim - 2))
+        return o * (self._mesh_scale ** (_topological_dimension(o) - 2))
 
     def geometric_quantity(self, o, *ops):
         """Reject geometric quantities that have no scaling rule, rather than assume one."""
