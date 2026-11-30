@@ -101,8 +101,19 @@ prettier:
 test:
   stage: test
   needs: []
+  image: python:$PYTHON_VERSION
+  parallel:
+    matrix:
+      # The oldest supported Python with the oldest supported UFL, so that the floors in
+      # pyproject.toml are tested, and the default Python with the latest dependencies.
+      - PYTHON_VERSION: "3.11"
+        UFL_VERSION: "==2026.1.0"
+      - PYTHON_VERSION: "3.13"
+        UFL_VERSION: ""
   script:
-    - pip install . --group test
+    # The pip bundled with older Pythons predates --group
+    - pip install --upgrade pip
+    - pip install . --group test "fenics-ufl$UFL_VERSION"
     - pytest -n auto test/
   artifacts:
     name: "$CI_PROJECT_NAME-$CI_JOB_NAME-$CI_COMMIT_REF_SLUG-artifacts"
