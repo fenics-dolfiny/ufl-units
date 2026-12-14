@@ -2,11 +2,14 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it."
 type: software
 title: "ufl-units: Software for Dimensional Analysis and Scaling of UFL Forms"
-version: "1.0.0"
+version: "1.1.0"
 authors:
   - family-names: "Habera"
     given-names: "Michal"
+    orcid: https://orcid.org/0000-0003-0604-8884
   - family-names: "Kühner"
     given-names: "Paul, T."
+    orcid: https://orcid.org/0009-0007-4200-0366
   - family-names: "Zilian"
     given-names: "Andreas"
+    orcid: https://orcid.org/0000-0002-4228-4465
