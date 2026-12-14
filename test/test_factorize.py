@@ -276,7 +276,7 @@ def test_equivalent_expressions(mesh, build, equivalent):
 
 
 def test_equivalent_derivatives(mesh, V):
-    """A derivative factorizes alike whether or not it is expanded first.
+    """A derivative factorizes alike whether or not it is expanded first, if no term vanishes.
 
     Expanding reorders the terms, so the root factors agree up to a dimensionless number.
     """
@@ -292,6 +292,26 @@ def test_equivalent_derivatives(mesh, V):
     assert_same_span([*a.dimless_numbers, a.factor - b.factor], a.dimless_numbers)
 
 
+def test_vanishing_derivative_term(mesh, V):
+    """A term that vanishes under differentiation is reported until the derivative is expanded.
+
+    The unexpanded derivative of L1 * u + L2 * w in u still holds the sum, so the number
+    L2/L1 is reported, though the derivative L1 * du does not depend on it.
+    """
+    u, w, du = ufl.Coefficient(V), ufl.Coefficient(V), ufl.TestFunction(V)
+    l_one = Quantity(mesh, 1.0, syu.meter, "L1")
+    l_two = Quantity(mesh, 2.0, syu.meter, "L2")
+
+    derivative = ufl.derivative((l_one * u + l_two * w) * ufl.dx, u, du)
+    expanded = apply_derivatives(apply_algebra_lowering(derivative))
+
+    a, b = factorize(derivative, [l_one, l_two]), factorize(expanded, [l_one, l_two])
+    assert_same_span(a.dimless_numbers, [[-1.0, 1.0]])
+    assert_same_span(b.dimless_numbers, [])
+    assert b.factor == pytest.approx([1.0, 0.0])
+    assert_same_span([*a.dimless_numbers, a.factor - b.factor], a.dimless_numbers)
+
+
 def test_cancellation_is_reported(mesh):
     """UFL does not cancel (a + b) - b, so the number b/a is reported, unlike for a alone."""
     l_one = Quantity(mesh, 1.0, syu.meter, "L1")
@@ -302,19 +322,26 @@ def test_cancellation_is_reported(mesh):
     assert_same_span(factorize((a + b) - b, [l_one, l_two]).dimless_numbers, [[1.0, -1.0]])
 
 
-def test_normalize_expr(mesh):
-    """Expr normalization should use the same factor-ratio sign as Form normalization."""
-    ell = Quantity(mesh, 1.0, unit=syu.meter, symbol=sy.Symbol("ell"))
+def test_normalize_inconsistent(mesh, V):
+    """Terms must agree dimensionally with the reference."""
+    v = ufl.TestFunction(V)
+    length = Quantity(mesh, 1.0, syu.meter, "L")
+    time = Quantity(mesh, 1.0, syu.second, "T")
+    quantities = [length, time]
 
-    factorized = {
-        "reference": factorize(ell, [ell]),
-        "higher": factorize(ell**2, [ell]),
-    }
-    normalized = normalize(factorized, "reference", [ell])
+    factorized = factorize(
+        {"reference": length * v * ufl.dx, "other": time * v * ufl.dx}, quantities
+    )
+    with pytest.raises(
+        InconsistentDimensions, match="Inconsistent dimensions of 'other' and the reference"
+    ):
+        normalize(factorized, "reference", quantities)
 
-    normalized_higher = factorize(normalized["higher"], [ell])
-    assert normalized_higher.factor is not None
-    assert normalized_higher.factor[0] == pytest.approx(1.0)
+    # Sharing a dimension is enough, the factors themselves may differ.
+    factorized = factorize(
+        {"reference": length * v * ufl.dx, "other": length**2 / length * v * ufl.dx}, quantities
+    )
+    normalize(factorized, "reference", quantities)
 
 
 def test_normalize_invalid_input(mesh):
@@ -483,17 +510,19 @@ def test_form_sum_inconsistent_components(mesh, V):
 
 def test_normalize_form_sum(mesh, V):
     """A sum of base forms is scaled by the ratio of factors, not acted on by it."""
-    length = Quantity(mesh, 1.0, syu.meter, "L")
+    l_one = Quantity(mesh, 1.0, syu.meter, "L1")
+    l_two = Quantity(mesh, 2.0, syu.meter, "L2")
+    quantities = [l_one, l_two]
     v = ufl.TestFunction(V)
 
     factorized = factorize(
-        {"reference": length**2 * v * ufl.dx, "source": length * ufl.Cofunction(V.dual())},
-        [length],
+        {"reference": l_one * v * ufl.dx, "source": l_two * ufl.Cofunction(V.dual())},
+        quantities,
     )
-    normalized = normalize(factorized, "reference", [length])
+    normalized = normalize(factorized, "reference", quantities)
 
     assert isinstance(normalized["source"], ufl.FormSum)
-    assert factorize(normalized["source"], [length]).factor == pytest.approx([-1.0])
+    assert factorize(normalized["source"], quantities).factor == pytest.approx([-1.0, 1.0])
 
 
 def test_normalize_none_factor(mesh):

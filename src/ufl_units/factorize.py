@@ -538,6 +538,9 @@ def normalize(
 ) -> dict[str, Expr | BaseForm]:
     """Normalize expressions or forms with respect to a reference expression.
 
+    Raises :class:`InconsistentDimensions` if a term differs dimensionally from the
+    reference, since their ratio would then not be a dimensionless number.
+
     Parameters
     ----------
     expr_dict
@@ -571,6 +574,19 @@ def normalize(
     # Get reference factor
     ref_factor = expr_dict[reference_key].factor
     assert ref_factor is not None  # Already validated above
+
+    for key, value in expr_dict.items():
+        assert value.factor is not None  # Already validated above
+        if not _same_dimension(ref_factor, value.factor, quantities):
+            ref_symbol = expand(ref_factor, [q.symbol for q in quantities])
+            symbol = expand(value.factor, [q.symbol for q in quantities])
+            ref_dimension = expand(ref_factor, [q.dimension for q in quantities])
+            dimension = expand(value.factor, [q.dimension for q in quantities])
+            raise InconsistentDimensions(
+                f"Inconsistent dimensions of '{key}' and the reference '{reference_key}'. \n"
+                f"Scales: {symbol} != {ref_symbol}. \n"
+                f"{dimension} != {ref_dimension}."
+            )
 
     logger.info("")
     logger.info("=" * 50)
